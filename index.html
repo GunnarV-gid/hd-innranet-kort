@@ -582,5 +582,103 @@ function exportJSON(){
   const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='hd-innranet-kort.json'; a.click();
 }
 </script>
+
+<!-- GITHUB SAVE BAR -->
+<div id="save-bar" style="position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+  <div id="save-msg" style="display:none;font-size:.78rem;font-weight:600;padding:7px 14px;border-radius:8px;border:1px solid #dde3f5;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.1);max-width:260px;text-align:right;"></div>
+  <button id="save-btn" onclick="saveToGitHub()" style="background:#2da44e;color:#fff;border:none;border-radius:10px;padding:12px 22px;font-family:inherit;font-size:.85rem;font-weight:700;cursor:pointer;box-shadow:0 4px 16px rgba(45,164,78,.4);transition:all .2s;display:flex;align-items:center;gap:8px;">
+    💾 Vista á GitHub
+  </button>
+</div>
+
+<script>
+const _GT = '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';
+const _GR = 'GunnarV-gid/hd-innranet-kort';
+const _GF = 'index.html';
+
+function showMsg(txt, color) {
+  const m = document.getElementById('save-msg');
+  m.style.display = 'block';
+  m.style.color = color || '#333';
+  m.textContent = txt;
+}
+
+async function saveToGitHub() {
+  const btn = document.getElementById('save-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Vista...';
+  showMsg('Sæki núverandi skrá...', '#666');
+
+  try {
+    // 1. Get SHA of current file
+    const getR = await fetch(`https://api.github.com/repos/${_GR}/contents/${_GF}`, {
+      headers: { 'Authorization': `token ${_GT}`, 'Accept': 'application/vnd.github.v3+json' }
+    });
+    if (!getR.ok) throw new Error('Gat ekki sótt skrá: ' + getR.status);
+    const fd = await getR.json();
+    const sha = fd.sha;
+    showMsg('Undirbý HTML...', '#666');
+
+    // 2. Capture current DOM as HTML string
+    // Clone and clean - remove the save bar itself from snapshot
+    const clone = document.documentElement.cloneNode(true);
+    const saveBar = clone.querySelector('#save-bar');
+    if (saveBar) saveBar.remove();
+    // Also remove the script block for save
+    clone.querySelectorAll('script').forEach(s => {
+      if (s.textContent.includes('saveToGitHub')) s.remove();
+    });
+    clone.querySelectorAll('style').forEach(s => {});
+
+    let htmlStr = '<!DOCTYPE html>\n' + clone.outerHTML;
+
+    // Re-inject the save bar script before </body>
+    const saveBarHTML = document.getElementById('save-bar').outerHTML;
+    const saveScriptSrc = `\n<!-- GITHUB SAVE BAR -->\n` + saveBarHTML + `\n<script>\nconst _GT = '${_GT}';\nconst _GR = '${_GR}';\nconst _GF = 'index.html';\n` + showMsg.toString() + '\n' + saveToGitHub.toString() + `\n<\/script>`;
+    htmlStr = htmlStr.replace('</body>', saveScriptSrc + '\n</body>');
+
+    showMsg('Hleð upp á GitHub...', '#666');
+
+    // 3. Base64 encode
+    const encoded = btoa(unescape(encodeURIComponent(htmlStr)));
+
+    // 4. PUT to GitHub API
+    const putR = await fetch(`https://api.github.com/repos/${_GR}/contents/${_GF}`, {
+      method: 'PUT',
+      headers: {
+        'Authorization': `token ${_GT}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/vnd.github.v3+json'
+      },
+      body: JSON.stringify({
+        message: 'Uppfærsla á upplýsingakorti — ' + new Date().toLocaleString('is-IS'),
+        content: encoded,
+        sha: sha
+      })
+    });
+
+    if (putR.ok) {
+      btn.textContent = '✅ Vistað!';
+      btn.style.background = '#1a7f37';
+      showMsg('Vistað! Síðan uppfærist á ~60 sek.', '#1a7f37');
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.textContent = '💾 Vista á GitHub';
+        btn.style.background = '#2da44e';
+        document.getElementById('save-msg').style.display = 'none';
+      }, 5000);
+    } else {
+      const errData = await putR.json();
+      throw new Error(errData.message || 'Villa ' + putR.status);
+    }
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = '💾 Vista á GitHub';
+    showMsg('Villa: ' + e.message, '#c62828');
+    console.error('GitHub save error:', e);
+  }
+}
+</script>
+
 </body>
 </html>
